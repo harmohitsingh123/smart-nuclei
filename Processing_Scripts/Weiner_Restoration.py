@@ -8,12 +8,13 @@ to try to upscale a low quality image via deconvolution
 '''
 
 
+import sys
 import numpy as np
 import matplotlib.pyplot as plt
 import cv2
 from skimage import restoration
 
-data_array = cv2.imread("./CIRA/single_img.tif",1)
+data_array = cv2.imread(sys.argv[1] if len(sys.argv) > 1 else "./CIRA/single_img.tif",1)
 b,g,r = cv2.split(data_array)
 
 # cv2.imshow("",r)

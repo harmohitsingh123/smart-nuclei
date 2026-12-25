@@ -8,6 +8,7 @@ This script produces a two bin histogram from an image
 '''
 
 
+import sys
 import cv2
 import numpy as np
 from matplotlib import pyplot as plt
@@ -66,7 +67,7 @@ def show_output(output_list):
 
 
 def main():
-    image_file = './CIRA/single_img.tif'
+    image_file = sys.argv[1] if len(sys.argv) > 1 else './CIRA/single_img.tif'
     img_bgr = cv2.imread(image_file)
     height, width, channel = img_bgr.shape
     img_gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)

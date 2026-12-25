@@ -7,9 +7,10 @@ Color Space Conversion
 
 '''
 
+import sys
 import cv2
 
-filelocation = ""
+filelocation = sys.argv[1] if len(sys.argv) > 1 else "./CIRA/single_img.tif"
 
 
 dark = cv2.imread(filelocation,1)

@@ -53,15 +53,16 @@ dataset.drop(labels=['True Classification'], axis=1, inplace = True)
 PC = dataset["Pred Classifications"]
 dataset.drop(labels=['Pred Classifications'], axis=1, inplace = True)
 
-#convet True classes and predicted classes into 1,2,3,4 based on TP,TN,FP,FN
+#convet True classes and predicted classes into 0,1,2,3 based on TP,FN,FP,TN
+# Damaged (0) is the positive class
 
 PC = np.array(PC,dtype=int)
 TC = np.array(TC,dtype=int)
 color_labels = np.empty(shape=(TC.shape[0],1))
 
 for data_point in range(TC.shape[0]):
-    if TC[data_point] == 1 and PC[data_point] == 1:
-        # True Positive
+    if TC[data_point] == 0 and PC[data_point] == 0:
+        # True Positive (damaged, and found)
         color_labels[data_point] = 0
     elif TC[data_point] == 0 and PC[data_point] == 1:
         # False Negative

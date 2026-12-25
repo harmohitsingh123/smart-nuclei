@@ -45,7 +45,7 @@ import pandas as pd
 # import the necessary packages
 from skimage.segmentation import clear_border
 from skimage.feature import peak_local_max
-from skimage.morphology import watershed
+from skimage.segmentation import watershed
 import numpy as np
 import cv2
 
@@ -82,7 +82,7 @@ def segment_crop(mask,image,g):
         copy = segmented.copy()
 
         # Check if cell is located on the edge of the image
-        if y - 1 < 0 or y + 1 >= height or x - 1 < 0 or x + 1 >= width:
+        if y - 1 < 0 or y + h >= height or x - 1 < 0 or x + w >= width:
             print("Cell is too close to the edge, cannot count it. Skipping...")
         else:
             # crop the image based on bounding box
@@ -123,7 +123,9 @@ def obtainLabels(img):
     # Now we want to separate the two objects in image
     # Generate the markers as local maxima of the distance to the background
     distance = ndi.distance_transform_edt(cells_cleaned_s)
-    local_maxi = peak_local_max(distance, indices=False, footprint=np.ones((30, 30)), labels=cells_cleaned_s)
+    peaks = peak_local_max(distance, footprint=np.ones((30, 30)), labels=cells_cleaned_s)
+    local_maxi = np.zeros(distance.shape, dtype=bool)
+    local_maxi[tuple(peaks.T)] = True
     markers = ndi.label(local_maxi)[0]
     labels = watershed(-distance, markers, mask=cells_cleaned_s)
 
@@ -152,7 +154,7 @@ def genMasks(frame_location):
     for i in num:
 
         # obtain a mask of each cell
-        mask = np.where(labeled_cells == i, 255, 0)
+        mask = np.where(labeled_cells == i, 255, 0).astype(np.uint8)
 
         # crop the individual cell
         cropped = segment_crop(mask, r, g)
@@ -209,26 +211,26 @@ def compute_AP(groundtruths,masks):
         img1 = cv2.imread(mask, 0)
         best_IOU = 0
         best_img = ""
-        if len(groundtruths) != 0:
-            # find best IOU from ground truths
-            for gt in groundtruths:
-                # print(gt)
-                img2 = cv2.imread(gt, 0)
-                intersect = intersection(img1, img2)
-                uni = union(img1, img2)
-                IOU = intersect / uni
-                # print(IOU)
-                if IOU > best_IOU:
-                    best_IOU = IOU
-                    best_img = gt
+        # find best IOU from ground truths
+        for gt in groundtruths:
+            # print(gt)
+            img2 = cv2.imread(gt, 0)
+            intersect = intersection(img1, img2)
+            uni = union(img1, img2)
+            IOU = intersect / uni
+            # print(IOU)
+            if IOU > best_IOU:
+                best_IOU = IOU
+                best_img = gt
 
-            # remove the mask if its used
-            if best_IOU != 0:
-                groundtruths.remove(best_img)
+        # Use up the ground truth only on a clear match. Above 0.5 no other mask
+        # can match it better, so the result does not depend on the file order.
+        if best_IOU > 0.5:
+            groundtruths.remove(best_img)
 
-            # append the best IOU to a list of IOUs
-            # even if an a mask doesnt have a corresponding ground truth
-            Dataset_IOU.append(best_IOU)
+        # append the best IOU to a list of IOUs
+        # even if an a mask doesnt have a corresponding ground truth
+        Dataset_IOU.append(best_IOU)
 
     AP = AveragePrecision(Dataset_IOU)
 
@@ -273,11 +275,10 @@ def getGroundTruths(dataset):
     # Same the report info of the whole dataset
     frame_report = [dataset, AP_array, mAP]
     Dataset_report.append(frame_report)
-    Dataset_report = np.asarray(Dataset_report)
 
     df = pd.DataFrame(data=Dataset_report,columns=["Frame location","IOU Per Nuclei","Average Precision"])
 
-    df.to_csv("Otsu_Segmentation_report.csv")
+    df.to_csv("Sauvola_Segmentation_report.csv")
 
     # print(AP_array)
     return mAP
