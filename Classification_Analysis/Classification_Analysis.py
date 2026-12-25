@@ -127,17 +127,24 @@ def detect_FOCI(g):
     return labeled
 
 
-# Move the image to folders based on the classification
-def Classify_Image(foci_image):
+# How much brighter than its surroundings a focus has to be, in gray levels (0-255).
+# On the hand-labeled frames of Manning_Time_Labeled any value from 12 to 20
+# separates foci from nuclei that only have an even green haze.
+FOCI_CONTRAST = 12
 
+# Detemine class based on foci
+def Classify_Image(foci_image):
     b, g, r = cv2.split(foci_image)
-    # determine if nuclei is recovering
-    if 255 in b:
-        rec_thresh = np.mean(g) / np.max(g)
-        print("recovering_Thresh: " + str(rec_thresh))
-        if rec_thresh > 0.2:
-            # return "Recovered"
-            return "Damaged"
+    nucleus = r > 0
+    foci = (b == 255) & nucleus
+    if not foci.any():
+        return "Healthy"
+    # A haze over the whole nucleus is no damage, a spot that stands out is.
+    # Outside of the nucleus use its median, so that the edge is no contrast.
+    smooth = cv2.GaussianBlur(g.astype(np.float32), (0, 0), 1)
+    smooth[~nucleus] = np.median(smooth[nucleus])
+    contrast = smooth - ndi.median_filter(smooth, 9)
+    if contrast[foci].max() > FOCI_CONTRAST:
         return "Damaged"
     return "Healthy"
 
@@ -442,8 +449,8 @@ def compute_confusionMatrix(groundtruths,classdict,y_pred,y_true):
                 best_mask = cv2.imread(best_img,1)
                 b,g,r = cv2.split(best_mask)
                 if np.sum(b) > 0:
-                    # ground_truth_class = "Recovered"
-                    ground_truth_class = "Damaged"
+                    # blue is a green haze without foci, which is no damage
+                    ground_truth_class = "Healthy"
                 elif np.sum(g) > 0:
                     ground_truth_class = "Damaged"
                 else:

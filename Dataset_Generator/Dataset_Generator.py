@@ -202,11 +202,24 @@ def detect_FOCI(g):
 
     return labeled, dehazed
 
+# How much brighter than its surroundings a focus has to be, in gray levels (0-255).
+# On the hand-labeled frames of Manning_Time_Labeled any value from 12 to 20
+# separates foci from nuclei that only have an even green haze.
+FOCI_CONTRAST = 12
+
 # Detemine class based on foci
 def Classify_Image(foci_image):
     b, g, r = cv2.split(foci_image)
-    # If anything is in the blue channel then it is labeled as a foci
-    if 255 in b:
+    nucleus = r > 0
+    foci = (b == 255) & nucleus
+    if not foci.any():
+        return "Healthy"
+    # A haze over the whole nucleus is no damage, a spot that stands out is.
+    # Outside of the nucleus use its median, so that the edge is no contrast.
+    smooth = cv2.GaussianBlur(g.astype(np.float32), (0, 0), 1)
+    smooth[~nucleus] = np.median(smooth[nucleus])
+    contrast = smooth - ndi.median_filter(smooth, 9)
+    if contrast[foci].max() > FOCI_CONTRAST:
         return "Damaged"
     return "Healthy"
 

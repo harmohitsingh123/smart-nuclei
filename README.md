@@ -189,6 +189,8 @@ The ResNet part trains 40 networks (4 image types × 10 folds), so it is slow wi
 * Features, labels and final predictions → `dataset_ensable_predclasses.csv`
 * Image grids → `Damaged.png`, `Undamaged.png`
 
+A nucleus is labeled `Damaged` if it contains at least one green spot (focus) that is clearly brighter than its surroundings. An even green haze does not count. The limit is `FOCI_CONTRAST`.
+
 Every score is printed next to the accuracy of always guessing the larger class. A model is only useful if it beats that number.
 
 ---
