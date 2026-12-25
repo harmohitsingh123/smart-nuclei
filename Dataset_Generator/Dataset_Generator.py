@@ -612,6 +612,10 @@ for frame in Frames_list:
             # obtain max contour area
             cnt = max(contours, key=cv2.contourArea)
 
+            # the watershed can leave slivers without an area, which are no nuclei
+            if cv2.contourArea(cnt) == 0:
+                continue
+
             # calc bounding box
             x, y, w, h = cv2.boundingRect(cnt)
 
