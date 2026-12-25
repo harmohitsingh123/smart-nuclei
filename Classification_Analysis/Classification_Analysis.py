@@ -83,6 +83,9 @@ def find_otsu_t(img):
 
 # hmax transform of the image
 def h_max_transform(img,h):
+    # a threshold of 0 means the image is empty: there are no foci
+    if h <= 0:
+        return np.zeros(img.shape, dtype=np.uint8)
 
     # if h <= 0:
     #     h = 1
@@ -209,7 +212,7 @@ x,y=intersection(x1,y1,x2,y2)
         try:
             T[:,i]=np.linalg.solve(AA[:,:,i],BB[:,i])
         except:
-            T[:,i]=np.NaN
+            T[:,i]=np.nan
 
     in_range= (T[0,:] >=0) & (T[1,:] >=0) & (T[0,:] <=1) & (T[1,:] <=1)
 
@@ -266,7 +269,7 @@ def segment_crop(mask,image,labels):
 
 
     # obtain contours of the nuclei
-    _, contours, hierarchy = cv2.findContours(single_nuclei, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
+    contours, hierarchy = cv2.findContours(single_nuclei, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
 
     # obtain contour area
     cnt = max(contours,key=cv2.contourArea)
@@ -279,7 +282,7 @@ def segment_crop(mask,image,labels):
     crop_img = None
 
     # Check if cell is located on the edge of the image
-    if y - 1 < 0 or y + 1 >= height or x - 1 < 0 or x + 1 >= width:
+    if y - 1 < 0 or y + h >= height or x - 1 < 0 or x + w >= width:
         print("Cell is too close to the edge, cannot count it. Skipping...")
     else:
         single_nuclei_foci = cv2.bitwise_and(labels[:, :, 0], labels[:, :, 0], mask=mask)
@@ -366,7 +369,7 @@ def genMasks(frame_location,nuclei_count):
     for i in range(1,num+1):
 
         # obtain a mask of each cell
-        mask = np.where(labeled_cells == i, 255, 0)
+        mask = np.where(labeled_cells == i, 255, 0).astype(np.uint8)
 
         # crop the individual cell
         cropped = segment_crop(mask, r, all_labels)
@@ -504,11 +507,11 @@ def getGroundTruths(dataset):
 
     # tn, fp, fn, tp = confusion_matrix(y_true, y_pred, labels=list(np.unique(y_pred))).ravel()
     # report = classification_report(y_true, y_pred, target_names=["Damaged","Healthy","Recovered"],output_dict=True)
-    report = classification_report(y_true, y_pred, target_names=["Damaged", "Healthy"], output_dict=True)
+    report = classification_report(y_true, y_pred, labels=["Damaged", "Healthy"], output_dict=True)
 
 
     dataframe = pd.DataFrame.from_dict(report)
-    dataframe.to_csv('classification_report.csv', index=False)
+    dataframe.to_csv('classification_report.csv')  # the index names the metrics
 
     return report
 

@@ -6,6 +6,7 @@ Given a file location plot the channel as a 3d histogram
 
 '''
 
+import sys
 import matplotlib.pyplot as plt
 import numpy as np
 import cv2
@@ -46,7 +47,7 @@ def threeD_histogram(img_location,channel):
 
 
 if __name__ == '__main__':
-    img_location = "FILL THIS IN"
+    img_location = sys.argv[1] if len(sys.argv) > 1 else "./CIRA/single_img.tif"
 
     # channel is blue = 0, green = 1, red = 2
     threeD_histogram(img_location, 1)

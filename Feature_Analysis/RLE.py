@@ -177,15 +177,15 @@ def _getZigZagIndex(X, Y):
 	return zigzagindex
 
 def saveCompressedToFile(img, filename):
-	compfile = open(filename + ".comp", "wb")
-	pickle.dump(img, compfile)
+	with open(filename + ".comp", "wb") as compfile:
+		pickle.dump(img, compfile)
 	compath = os.path.abspath(filename + ".comp")
 	statinfo = os.stat(filename + ".comp")
 	return (statinfo.st_size, compath)
 
 def openFileToCompressed(path):
-	compfile = open(path, "rb")
-	return pickle.load(compfile)
+	with open(path, "rb") as compfile:
+		return pickle.load(compfile)
 
 def _convertEncodeScanning(img, width, height, scanning = "C"):
 	if(scanning == "RR"):

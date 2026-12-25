@@ -31,7 +31,7 @@ from PIL import Image
 from sklearn.cluster import KMeans
 from skimage.segmentation import clear_border
 from skimage.feature import peak_local_max
-from skimage.morphology import watershed
+from skimage.segmentation import watershed
 import mahotas
 from skimage import exposure
 
@@ -68,7 +68,9 @@ def detect_NUCLEI(r):
     
     # Perform Distance Transform     
     D = ndi.distance_transform_edt(cleaned_image)
-    localMax = peak_local_max(D, indices=False, min_distance=20, labels=cleaned_image)
+    peaks = peak_local_max(D, min_distance=20, labels=cleaned_image)
+    localMax = np.zeros(D.shape, dtype=bool)
+    localMax[tuple(peaks.T)] = True
     
     # perform a connected component analysis on the local peaks,
     # using 8-connectivity, then appy the Watershed algorithm
@@ -165,6 +167,9 @@ def find_otsu_t(img):
 
 # hmax transform of the image
 def h_max_transform(img,h):
+    # a threshold of 0 means the image is empty: there are no foci
+    if h <= 0:
+        return np.zeros(img.shape, dtype=np.uint8)
     h_maxima = extrema.h_maxima(img, h)
     label_h_maxima = label(h_maxima)
     label_h_maxima[label_h_maxima>0] = 255
@@ -176,11 +181,12 @@ def detect_FOCI(g):
     dehazed = dehaze(g)
 
     # Adaptive median filter remove noise     
+    filtered = dehazed
     for i in range(7, 1, -2):
-        g = adaptive_median_filter(g,i)
+        filtered = adaptive_median_filter(filtered,i)
 
     # Top hat transform to detect posible foci locations    
-    top = top_hat_transform(dehazed,25)
+    top = top_hat_transform(filtered,25)
     
     # Convert to int     
     top = np.uint8(top)
@@ -237,17 +243,24 @@ def rotate_bound(image, angle):
     return cv2.warpAffine(image, M, (nW, nH))
 
 # Pad an image with zeros given the image and the new size
-def padImage(img,newhight,newwidth):
-    h,w = img.shape
-    width_diff = newwidth - w
-    height_diff = newhight - h
+def padImage(img, newhight, newwidth):
+    height, width = img.shape[:2]
 
-    th = int(math.floor(height_diff/2))
+    # If image is already bigger, resize down safely
+    if height > newhight or width > newwidth:
+        print(f"[WARNING] Cropped image ({height}x{width}) is larger than padding size ({newhight}x{newwidth}), resizing.")
+        img = cv2.resize(img, (newwidth, newhight))
+        height, width = newhight, newwidth
+
+    height_diff = newhight - height
+    width_diff = newwidth - width
+
+    th = int(math.floor(height_diff / 2))
     bh = int(math.ceil(height_diff / 2))
-    rw = int(math.ceil(width_diff / 2))
+    rw = int(math.floor(width_diff / 2))
     lw = int(math.ceil(width_diff / 2))
 
-    new_img = np.pad(img,[(th,bh),(rw,lw)],mode='constant',constant_values=0)
+    new_img = np.pad(img, [(th, bh), (rw, lw)], mode='constant', constant_values=0)
     return new_img
 
 # Upscale image   
@@ -280,7 +293,7 @@ def get_axis(cnt):
     ecc = np.sqrt(a ** 2 - b ** 2) / a
 
     maj_angle = int(round(angle))
-    min_angle = maj_angle - 45
+    min_angle = maj_angle - 90
     if min_angle < 0:
         min_angle = min_angle + 180
 
@@ -350,8 +363,8 @@ def fd_HOG(img):
 
 # Calculate SIFT descriptors
 def fd_SIFT(img):
-    sift = cv2.xfeatures2d.SIFT_create()
-    kp, des = sift.detectAndCompute(rot_single_nuclei, None)
+    sift = cv2.SIFT_create()
+    kp, des = sift.detectAndCompute(img, None)
     return des
 
 # Calculate GaborWavelet descriptor
@@ -378,7 +391,7 @@ def fd_linearbinarypattern(img):
         for j in range(0, width):
             img_lbp[i, j] = lbp_calculated_pixel(img, i, j)
     hist_lbp = cv2.calcHist([img_lbp], [0], None, [256], [0, 256])
-    hist_lbp = [int(i) for i in hist_lbp]
+    hist_lbp = [int(i) for i in hist_lbp.flatten()]
     return hist_lbp   
 
 def lbp_calculated_pixel(img, x, y):
@@ -442,7 +455,7 @@ def fd_LoG(gray_img, sigma=1., kappa=0.75, pad=False):
     
     # bool matrix for min < 0 and 0 < image pixel
     neg_min = min_map < 0
-    neg_min[1 - pos_img] = 0
+    neg_min[~pos_img] = 0
     
     # bool matrix for 0 < max and image pixel < 0
     pos_max = 0 < max_map
@@ -454,7 +467,7 @@ def fd_LoG(gray_img, sigma=1., kappa=0.75, pad=False):
     # values: max - min, scaled to 0--255; set to 0 for no sign change
     value_scale = 255. / max(1., img.max() - img.min())
     values = value_scale * (max_map - min_map)
-    values[1 - zero_cross] = 0.
+    values[~zero_cross] = 0.
     
     # optional thresholding
     if 0. <= kappa:
@@ -535,6 +548,9 @@ for frame in Frames_list:
 
     # Read the image and split by channel
     data_array = cv2.imread(frame_img_location, 1)
+    if data_array is None:
+        print("Not a readable image, skipping: " + frame_img_location)
+        continue
     b, g, r = cv2.split(data_array)
 
     '''
@@ -706,7 +722,8 @@ for frame in Frames_list:
             # classdict[crop_loc]["SIFT"] = des
             StoreNDArray(classdict[crop_loc], "SIFT", des)
             SIFT_loc = "./SIFT/" + str(nuclei_count)+".npy"
-            np.save(SIFT_loc, fd)
+            if des is not None:
+                np.save(SIFT_loc, des)
             # classdict[crop_loc]["SIFT"] = SIFT_loc
 
             # classdict[crop_loc]["Laplace of Gaussian"] = log

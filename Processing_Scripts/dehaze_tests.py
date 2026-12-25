@@ -10,6 +10,7 @@ This covers 3 different dehaze techniques
 '''
 
 
+import sys
 import cv2
 import numpy as np
 from matplotlib import pyplot as plt
@@ -85,7 +86,7 @@ def dehaze_global(img_location,channel):
     # cv2.waitKey(0)
 
 if __name__ == '__main__':
-    img_location = "./CIRA/single_img.tif"
+    img_location = sys.argv[1] if len(sys.argv) > 1 else "./CIRA/single_img.tif"
 
     # channel is blue = 0, green = 1, red = 2
     mean_adaptive = dehaze_Adaptive_Mean(img_location, 1, 7)

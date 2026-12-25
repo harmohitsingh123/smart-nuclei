@@ -1,3 +1,4 @@
+import sys
 import cv2
 import numpy as np
 
@@ -18,7 +19,7 @@ def get_axis(cnt):
     ecc = np.sqrt(a ** 2 - b ** 2) / a
 
     maj_angle = int(round(angle))
-    min_angle = maj_angle - 45
+    min_angle = maj_angle - 90
     if min_angle < 0:
         min_angle = min_angle + 180
 
@@ -60,9 +61,9 @@ def roundness(contour, moments):
     return k
 
 if __name__ == '__main__':
-    img = cv2.imread("./CIRA/single_img.tif", 0)
+    img = cv2.imread(sys.argv[1] if len(sys.argv) > 1 else "./CIRA/single_img.tif", 0)
     ret, thresh = cv2.threshold(img, 100, 255, 0)  # obtain contours of the masks
-    _, contours, hierarchy = cv2.findContours(thresh, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
+    contours, hierarchy = cv2.findContours(thresh, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
 
     # obtain contour area
     cnt = max(contours, key=cv2.contourArea)

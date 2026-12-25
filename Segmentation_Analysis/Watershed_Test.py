@@ -1,3 +1,4 @@
+import sys
 import matplotlib.pyplot as plt
 import cv2
 from scipy import ndimage as ndi
@@ -8,7 +9,7 @@ from skimage.segmentation import watershed
 from skimage.feature import peak_local_max
 
 
-data_array = cv2.imread("./CIRA/dehaze_example.tif", 1)
+data_array = cv2.imread(sys.argv[1] if len(sys.argv) > 1 else "./CIRA/dehaze_example.tif", 1)
 
 b, g, r = cv2.split(data_array)
 
@@ -27,7 +28,9 @@ print("Number of Cells detected: " + str(num))
 # Now we want to separate the two objects in image
 # Generate the markers as local maxima of the distance to the background
 distance = ndi.distance_transform_edt(cells_cleaned)
-local_maxi = peak_local_max(distance, indices=False, footprint=np.ones((100, 100)),labels=labeled_cells)
+peaks = peak_local_max(distance, footprint=np.ones((100, 100)),labels=labeled_cells)
+local_maxi = np.zeros(distance.shape, dtype=bool)
+local_maxi[tuple(peaks.T)] = True
 markers = ndi.label(local_maxi)[0]
 labels = watershed(-distance, markers, mask=cells_cleaned)
 

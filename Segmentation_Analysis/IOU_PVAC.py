@@ -37,43 +37,37 @@ def AveragePrecision(list,tp):
     return AP
 
 
-# obtain the dataset of IOUs given a folder of groundtruths and masks
+# Match every mask to at most one ground truth, best overlaps first,
+# and return one IOU per mask (0 if it has no ground truth left to match)
+def matchIOUs(groundtruths,masks):
+    gt_images = [cv2.imread(gt, 0) for gt in groundtruths]
+
+    pairs = []
+    for m, mask in enumerate(masks):
+        img1 = cv2.imread(mask, 0)
+        for g, img2 in enumerate(gt_images):
+            intersect = intersection(img1, img2)
+            if intersect > 0:
+                pairs.append((intersect / union(img1, img2), m, g))
+    pairs.sort(reverse=True)
+
+    ious = [0] * len(masks)
+    used = set()
+    for iou, m, g in pairs:
+        if ious[m] == 0 and g not in used:
+            ious[m] = iou
+            used.add(g)
+    return ious
+
+
+# mean of the average precision over the IOU thresholds 0.1, 0.2, ... 0.9
 def main(groundtruths,masks):
-    Dataset_IOU = []
+    if len(masks) == 0:
+        return 0
 
-    mAP = 0
-    for tp in np.arange(0.1,1.0,0.1):
-        # For all masks ...
-        for mask in masks:
-            print(mask)
-            # read the image
-            img1 = cv2.imread(mask, 0)
-            best_IOU = 0
-            best_img = ""
-
-            # find best IOU from ground truths
-            for gt in groundtruths:
-                print(gt)
-                img2 = cv2.imread(gt, 0)
-                intersect = intersection(img1, img2)
-                uni = union(img1, img2)
-                IOU = intersect / uni
-                if IOU > best_IOU:
-                    best_IOU = IOU
-                    best_img = gt
-
-            # remove the mask if its used
-            if best_IOU != 0:
-                groundtruths.remove(best_img)
-
-            # append the best IOU to a list of IOUs
-            # even if an a mask doesnt have a corresponding ground truth
-            Dataset_IOU.append(best_IOU)
-
-        AP = AveragePrecision(Dataset_IOU,tp)
-        mAP += AP
-    mAP = mAP/10
-    return mAP
+    Dataset_IOU = matchIOUs(groundtruths, masks)
+    thresholds = np.arange(1, 10) / 10
+    return sum(AveragePrecision(Dataset_IOU, tp) for tp in thresholds) / len(thresholds)
 
 
 if __name__ == '__main__':

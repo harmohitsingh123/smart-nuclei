@@ -9,6 +9,7 @@ This code uses the original pipeline form FoCo converted into python
 
 
 
+import sys
 import cv2
 from skimage.measure import label
 from skimage import color
@@ -88,7 +89,7 @@ def h_max_transform(img,h):
 
 def main():
 
-    img_location = ""
+    img_location = sys.argv[1] if len(sys.argv) > 1 else "./CIRA/single_img.tif"
 
     nuclei_image = cv2.imread(img_location, 1)
     b, g, r = cv2.split(nuclei_image)

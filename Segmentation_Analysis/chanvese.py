@@ -17,7 +17,7 @@ from skimage import morphology
 import os
 import pandas as pd
 from skimage.feature import peak_local_max
-from skimage.morphology import watershed
+from skimage.segmentation import watershed
 import numpy as np
 import cv2
 from skimage import data, img_as_float,img_as_int
@@ -62,7 +62,7 @@ def segment_crop(mask,image,g):
 
 
         # Check if cell is located on the edge of the image
-        if y-1<0 or y+1>=height or x-1<0 or x+1>=width:
+        if y-1<0 or y+h>=height or x-1<0 or x+w>=width:
             print("Cell is too close to the edge, cannot count it. Skipping...")
         else:
             # crop the image based on bounding box
@@ -94,7 +94,7 @@ def obtainLabels(img):
 
     # r = img_as_float(r)
     # labels_walk = random_walker(r, markers, beta=10, mode='bf')
-    labels_walk = chan_vese(r, mu=0.25, lambda1=1, lambda2=2, tol=1e-3, max_iter=200,
+    labels_walk = chan_vese(r, mu=0.25, lambda1=1, lambda2=2, tol=1e-3, max_num_iter=200,
                             dt=0.5, init_level_set="checkerboard", extended_output=True)[1]
 
     labels_walk[labels_walk >= 0.2] = 1
@@ -104,12 +104,16 @@ def obtainLabels(img):
 
     ######################################################################
     # Small spurious objects are easily removed by setting a minimum size for valid objects.
-    labels_walk = morphology.remove_small_objects(labels_walk, 100, connectivity=4)
+    # remove_small_objects treats a non-boolean image as already labeled,
+    # and would see all nuclei as one large object
+    labels_walk = morphology.remove_small_objects(labels_walk > 0, 100, connectivity=2)
 
     # Watershed
 
     D = ndi.distance_transform_edt(labels_walk)
-    localMax = peak_local_max(D, indices=False, min_distance=20, labels=labels_walk)
+    peaks = peak_local_max(D, min_distance=20, labels=labels_walk)
+    localMax = np.zeros(D.shape, dtype=bool)
+    localMax[tuple(peaks.T)] = True
     # perform a connected component analysis on the local peaks,
     # using 8-connectivity, then appy the Watershed algorithm
     markers = ndi.label(localMax, structure=np.ones((3, 3)))[0]
@@ -138,7 +142,7 @@ def genMasks(frame_location):
     for i in num:
 
         # obtain a mask of each cell
-        mask = np.where(labeled_cells == i, 255, 0)
+        mask = np.where(labeled_cells == i, 255, 0).astype(np.uint8)
 
         # crop the individual cell
         cropped = segment_crop(mask, r, g)
@@ -195,26 +199,26 @@ def compute_AP(groundtruths,masks):
         img1 = cv2.imread(mask, 0)
         best_IOU = 0
         best_img = ""
-        if len(groundtruths) != 0:
-            # find best IOU from ground truths
-            for gt in groundtruths:
-                # print(gt)
-                img2 = cv2.imread(gt, 0)
-                intersect = intersection(img1, img2)
-                uni = union(img1, img2)
-                IOU = intersect / uni
-                # print(IOU)
-                if IOU > best_IOU:
-                    best_IOU = IOU
-                    best_img = gt
+        # find best IOU from ground truths
+        for gt in groundtruths:
+            # print(gt)
+            img2 = cv2.imread(gt, 0)
+            intersect = intersection(img1, img2)
+            uni = union(img1, img2)
+            IOU = intersect / uni
+            # print(IOU)
+            if IOU > best_IOU:
+                best_IOU = IOU
+                best_img = gt
 
-            # remove the mask if its used
-            if best_IOU != 0:
-                groundtruths.remove(best_img)
+        # Use up the ground truth only on a clear match. Above 0.5 no other mask
+        # can match it better, so the result does not depend on the file order.
+        if best_IOU > 0.5:
+            groundtruths.remove(best_img)
 
-            # append the best IOU to a list of IOUs
-            # even if an a mask doesnt have a corresponding ground truth
-            Dataset_IOU.append(best_IOU)
+        # append the best IOU to a list of IOUs
+        # even if an a mask doesnt have a corresponding ground truth
+        Dataset_IOU.append(best_IOU)
 
     AP = AveragePrecision(Dataset_IOU)
 
@@ -259,7 +263,6 @@ def getGroundTruths(dataset):
     # Same the report info of the whole dataset
     frame_report = [dataset, AP_array, mAP]
     Dataset_report.append(frame_report)
-    Dataset_report = np.asarray(Dataset_report)
 
     df = pd.DataFrame(data=Dataset_report,columns=["Frame location","IOU Per Nuclei","Average Precision"])
 

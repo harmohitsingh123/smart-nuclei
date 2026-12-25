@@ -38,7 +38,7 @@ def combineImages(df, col=12, rows=12, size=32):
     height = rows*size
     width = col*size
 
-    img_arr = np.zeros((height, width,3),dtype=int)
+    img_arr = np.zeros((height, width,3),dtype=np.uint8)
 
     y_offset = 0
     x_offset = 0

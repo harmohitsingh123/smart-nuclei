@@ -54,6 +54,13 @@ labels = dataset.pop('True Classification').replace({"Healthy": 1, "Damaged": 0}
 dataset.insert(0, 'True Classification', labels)
 
 dataset.fillna(0,inplace=True)
+
+# pymrmr expects categories, so sort every feature into three bins:
+# low, normal or high (more than one standard deviation from its mean)
+features = dataset.columns[1:]
+scaled = (dataset[features] - dataset[features].mean()) / dataset[features].std()
+dataset[features] = (scaled > 1).astype(int) - (scaled < -1).astype(int)
+
 # Print top features based on selection metrics
 print(pymrmr.mRMR(dataset, 'MIQ',10))
 print(pymrmr.mRMR(dataset, 'MID',10))

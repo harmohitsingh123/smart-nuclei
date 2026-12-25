@@ -3,10 +3,9 @@ import pandas as pd
 import numpy as np
 from skimage.transform import resize
 import cv2
-import keras
 from keras.utils import to_categorical
 import matplotlib.pyplot as plt
-import keras_resnet.models
+from keras.applications import ResNet50
 from keras import backend as K
 import csv
 from evaluation import frameFolds, reportMetrics
@@ -30,28 +29,9 @@ splits=10
 
 # compile the CNN here
 def compileCNN():
-    x = keras.layers.Input(input_shape)
-    model = keras_resnet.models.ResNet50(x, classes=num_classes)
-    model.compile("adam","binary_crossentropy", metrics=["accuracy",f1_m])
+    model = ResNet50(weights=None, input_shape=input_shape, classes=num_classes)
+    model.compile(optimizer="adam", loss="categorical_crossentropy", metrics=["accuracy"])
     return model
-
-def recall_m(y_true, y_pred):
-    true_positives = K.sum(K.round(K.clip(y_true * y_pred, 0, 1)))
-    possible_positives = K.sum(K.round(K.clip(y_true, 0, 1)))
-    recall = true_positives / (possible_positives + K.epsilon())
-    return recall
-
-def precision_m(y_true, y_pred):
-    true_positives = K.sum(K.round(K.clip(y_true * y_pred, 0, 1)))
-    predicted_positives = K.sum(K.round(K.clip(y_pred, 0, 1)))
-    precision = true_positives / (predicted_positives + K.epsilon())
-    return precision
-
-def f1_m(y_true, y_pred):
-    precision = precision_m(y_true, y_pred)
-    recall = recall_m(y_true, y_pred)
-    return 2*((precision*recall)/(precision+recall+K.epsilon()))
-
 
 # Given the ing link data
 # read each image and resize to 32x32
@@ -74,8 +54,8 @@ def show_traingraph(history):
     # list all data in history
     # print(history.history.keys())
     # summarize history for accuracy
-    plt.plot(history.history['acc'])
-    plt.plot(history.history['val_acc'])
+    plt.plot(history.history['accuracy'])
+    plt.plot(history.history['val_accuracy'])
     plt.title('model accuracy')
     plt.ylabel('accuracy')
     plt.xlabel('epoch')
@@ -162,7 +142,7 @@ dataset = dataset.replace("Damaged",0)
 
 meta_headers = ['Cropped Frame','Original Frame', "HOG","Laplace of Gaussian","Gabor Wavelet","SIFT","Centroid_x","Centroid_y"]
 CNN_HEADERS = ['Cropped Frame',"HOG","Laplace of Gaussian","Gabor Wavelet","True Classification"]
-CNN_data = dataset[CNN_HEADERS]
+CNN_data = dataset[CNN_HEADERS].copy()
 CNN_data['Cropped Frame Location'] = dataset['Cropped Frame'].values
 CNN_data = np.array(CNN_data)
 

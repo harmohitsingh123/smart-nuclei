@@ -107,8 +107,8 @@ Extracted features are saved in a structured CSV file.
 ### ✅ Step 1: Clone the Repository
 
 ```bash
-git clone https://github.com/your-username/your-repo-name.git
-cd your-repo-name
+git clone https://github.com/harmohitsingh123/smart-nuclei.git
+cd smart-nuclei
 ```
 
 ---
@@ -137,33 +137,46 @@ source venv/bin/activate
 
 ### ✅ Step 3: Install Required Dependencies
 
+```bash
+pip install -r requirements.txt
+```
+
+`pymrmr` (feature selection) is built from source, so it needs a C++ compiler and has to be installed after the rest:
+
+```bash
+pip install --no-build-isolation pymrmr
+```
+
+`Segmentation_Analysis/Meanshift.py` also needs [pymeanshift](https://github.com/fjean/pymeanshift), which has to be installed from its own repository. Nothing else uses it.
+
 ---
 
 ### ✅ Step 4: Prepare Dataset
 
-* Place input microscopy images inside the `Dataset/` folder.
-* Supported formats: `.jpg`, `.png`, `.tif`
+1. Download [Manning_Simple](https://www.kaggle.com/coffeeoverflow/manning-simple) and unpack it next to the notebook as `Manning_Simple/`, with one folder per well. Each well holds pairs of images named `..._XY1..._TxRED.tif` (nuclei) and `..._XY1..._FITC.tif` (foci).
+2. Run the notebook up to "Convert Raw Dataset to Overlayed Images". It writes the combined images to `Organized/`.
+3. Copy one overlay image per position into `Dataset/`. Using a single image per position avoids counting the same cell twice.
 
-(Sample dataset:
-Manning_Movie1: https://www.kaggle.com/coffeeoverflow/manning-movie1-part1
-Manning_Movie2: https://www.kaggle.com/coffeeoverflow/manning-movie2
-Manning_Simple: https://www.kaggle.com/coffeeoverflow/manning-simple
-)
+Use at least 2 images, and preferably 10 or more: the nuclei of one image always stay together in training or in testing.
+
+The movies ([part 1](https://www.kaggle.com/coffeeoverflow/manning-movie1-part1), [Movie2](https://www.kaggle.com/coffeeoverflow/manning-movie2)) can be combined with `sortMovies` and `sortMovies2` in the same cell.
+
 ---
 
 ### ✅ Step 5: Run the Pipeline
 
 ```bash
-MQP_Pipeline
+jupyter notebook MQP_Pipeline.ipynb
 ```
-This will:
 
-* Detect nuclei
-* Crop and normalize images
-* Extract features
-* Classify nuclei
-* Generate CSV reports
-* Save output images
+Run the remaining cells in order. They will:
+
+* Detect, crop and normalize nuclei
+* Extract features and label each nucleus from its foci
+* Train and test the classifiers
+* Save the reports and output images
+
+The ResNet part trains 40 networks (4 image types × 10 folds), so it is slow without a GPU.
 
 ---
 
@@ -171,33 +184,48 @@ This will:
 
 * Cropped nuclei → `Crops/`
 * Feature images → `HOG/`, `LOG/`, `Gabor/`
-* Dataset CSV → `dataset_report.csv`
-* Visualization outputs → auto-generated figures
+* Features and labels → `dataset_report.csv`
+* CNN scores per image type → `resnet_test_0.csv` to `resnet_test_3.csv`
+* Features, labels and final predictions → `dataset_ensable_predclasses.csv`
+* Image grids → `Damaged.png`, `Undamaged.png`
+
+Every score is printed next to the accuracy of always guessing the larger class. A model is only useful if it beats that number.
 
 ---
 
-## 🧪 Optional: Run Jupyter Notebook
+## 🧪 Running the Scripts Instead
+
+`Dataset_Generator/` holds the same pipeline as separate scripts. Run them in this order, from the folder that contains `Dataset/`:
 
 ```bash
-pip install notebook
-jupyter notebook
+python Dataset_Generator/Dataset_Generator.py
+python Dataset_Generator/CNN_Prob_Generator.py
+python Dataset_Generator/Random_Forest_CNN_Ensable.py
+python Dataset_Generator/PCA.py
 ```
 
-Open the main notebook and run cells sequentially.
+`Random_Forest.py` (no CNN), `mRMR.py` and `imageprocessor.py` are optional extras.
+
+The segmentation and classification analysis scripts compare results with hand-labeled masks. They expect `Manning_Simple/Overlay/<frame>/`, holding a `Masks/` folder and the image.
+
+The scripts in `Processing_Scripts/` and `Feature_Analysis/` take an image as argument, for example:
+
+```bash
+python Feature_Analysis/Texture_Features.py path/to/nucleus.tif
+```
 
 ---
 
 ## 📂 Project Structure
 
 ```
-├── Dataset/
-├── Crops/
-├── HOG/
-├── LOG/
-├── Gabor/
-├── dataset_report.csv
+├── MQP_Pipeline.ipynb         # the full pipeline
+├── Dataset_Generator/         # the pipeline as scripts, and earlier reports
+├── Classification_Analysis/   # foci labels compared with hand-labeled masks
+├── Segmentation_Analysis/     # comparison of segmentation methods, U-Net
+├── Feature_Analysis/          # single features, for one image
+├── Processing_Scripts/        # image processing experiments
 ├── requirements.txt
-├── main.py / pipeline.ipynb
 └── README.md
 ```
 

@@ -9,6 +9,7 @@ HoG,Log, Gabor, etc...
 '''
 
 
+import sys
 import cv2
 import matplotlib.pyplot as plt
 from skimage.feature import hog
@@ -45,7 +46,7 @@ def LoG(gray_img, sigma=1., kappa=0.75, pad=False):
     pos_img = 0 < img[1:rows-1, 1:cols-1]
     # bool matrix for min < 0 and 0 < image pixel
     neg_min = min_map < 0
-    neg_min[1 - pos_img] = 0
+    neg_min[~pos_img] = 0
     # bool matrix for 0 < max and image pixel < 0
     pos_max = 0 < max_map
     pos_max[pos_img] = 0
@@ -54,7 +55,7 @@ def LoG(gray_img, sigma=1., kappa=0.75, pad=False):
     # values: max - min, scaled to 0--255; set to 0 for no sign change
     value_scale = 255. / max(1., img.max() - img.min())
     values = value_scale * (max_map - min_map)
-    values[1 - zero_cross] = 0.
+    values[~zero_cross] = 0.
     # optional thresholding
     if 0. <= kappa:
         thresh = float(np.absolute(img).mean()) * kappa
@@ -68,7 +69,7 @@ def LoG(gray_img, sigma=1., kappa=0.75, pad=False):
 
 
 if __name__ == '__main__':
-    filename = "./CIRA/single_img.tif"
+    filename = sys.argv[1] if len(sys.argv) > 1 else "./CIRA/single_img.tif"
 
     im = cv2.imread(filename)
 

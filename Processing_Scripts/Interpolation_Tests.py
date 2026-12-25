@@ -1,3 +1,4 @@
+import sys
 import cv2
 import numpy as np
 from PIL import Image
@@ -25,7 +26,7 @@ def show_image(img,img_nearest,img_linear,img_nearest_self,img_bilinear):
 
 if __name__ == '__main__':
     # rate = increase rate
-    data = cv2.imread("./CIRA/single_img.tif",1)
+    data = cv2.imread(sys.argv[1] if len(sys.argv) > 1 else "./CIRA/single_img.tif",1)
     b, g, r = cv2.split(data)
     avg = np.average(r)
     print(avg)
@@ -41,8 +42,8 @@ if __name__ == '__main__':
     rate = 2
     img_linear_x = int(img.shape[1] * rate)
     img_linear_y = int(img.shape[0] * rate)
-    img_nearest = cv2.resize(img, (img_linear_x, img_linear_y), cv2.INTER_NEAREST)
-    img_linear = cv2.resize(img, (img_linear_x, img_linear_y), cv2.INTER_LINEAR)
+    img_nearest = cv2.resize(img, (img_linear_x, img_linear_y), interpolation=cv2.INTER_NEAREST)
+    img_linear = cv2.resize(img, (img_linear_x, img_linear_y), interpolation=cv2.INTER_LINEAR)
     pil_im = Image.fromarray(img)
     image = pil_im.resize((img_linear_x, img_linear_y),Image.BILINEAR) # bilinear interpolation
     img_bilinear = np.asarray(image)
