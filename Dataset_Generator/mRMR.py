@@ -48,10 +48,10 @@ dataset.drop(LBP, axis=1, inplace=True)
 ZLM = dataset.filter(regex=("Zernlike Moments.*"))
 dataset.drop(ZLM, axis=1, inplace=True)
 dataset.drop(meta_headers, axis=1, inplace=True)
-dataset.drop(labels=['True Classification'], axis=1,inplace = True)
 
-dataset= dataset.replace("Healthy",-1)
-dataset = dataset.replace("Damaged",1)
+# pymrmr treats the first column as the class to select features for
+labels = dataset.pop('True Classification').replace({"Healthy": 1, "Damaged": 0}).astype(int)
+dataset.insert(0, 'True Classification', labels)
 
 dataset.fillna(0,inplace=True)
 # Print top features based on selection metrics
