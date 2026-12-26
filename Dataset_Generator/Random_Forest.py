@@ -47,6 +47,11 @@ frames = dataset['Original Frame']
 meta_data = dataset.filter(meta_headers, axis=1)
 dataset.drop(meta_headers, axis=1, inplace=True)
 
+# SIFT finds a different number of points in every nucleus, so its columns do not
+# line up between nuclei. The ensemble leaves them out as well.
+SIFT = dataset.filter(regex=("SIFT.*"))
+dataset.drop(SIFT, axis=1, inplace=True)
+
 dataset= dataset.replace("Healthy",1)
 dataset = dataset.replace("Damaged",0)
 
