@@ -80,6 +80,19 @@ def outline_nucleus(signal, region):
     return mask if mask.sum() >= MIN_AREA else None
 
 
+# Remove specks and glow. They are small and hold little signal, while dividing
+# cells are small as well, but as bright as they are small.
+def remove_specks(labels, signal):
+    ids = np.delete(np.unique(labels), 0)
+    if len(ids) == 0:
+        return labels
+    area = ndi.sum(labels > 0, labels, ids)
+    total = ndi.sum(signal, labels, ids)
+    specks = ids[(area < np.median(area) / 2) & (total < np.median(total) / 5)]
+    labels[np.isin(labels, specks)] = 0
+    return labels
+
+
 # Given the nuclei image channel, find nuclei
 #
 # One threshold for the whole image misses the dim nuclei, and includes the glow
@@ -118,7 +131,8 @@ def detect_NUCLEI(r):
                     count += 1
                     labels[box][parts == part] = count
 
-    print("[INFO] {} unique segments found".format(count))
+    labels = remove_specks(labels, signal)
+    print("[INFO] {} unique segments found".format(len(np.unique(labels)) - 1))
 
     # remove edge nuclei
     labels_image = clear_border(labels)
