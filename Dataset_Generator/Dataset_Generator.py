@@ -550,226 +550,228 @@ def StoreHaralickFeature(dict,data):
 # In[ ]:
 
 
-# Make folders to store crops
-makeFolders()
+# Other scripts can import the functions above without generating a dataset
+if __name__ == "__main__":
+    # Make folders to store crops
+    makeFolders()
 
-# Get Frames in the dataset
-Frames_list = os.listdir(Dataset_location)
-Frames_list.sort()
+    # Get Frames in the dataset
+    Frames_list = os.listdir(Dataset_location)
+    Frames_list.sort()
 
-# Nuclei tracker over all nuclei
-nuclei_count = 0
+    # Nuclei tracker over all nuclei
+    nuclei_count = 0
 
-# Report Dictionary
-classdict = {}
+    # Report Dictionary
+    classdict = {}
 
 
-# for each frame in the dataset...
-for frame in Frames_list:
-    frame_img_location = os.path.join(Dataset_location,frame)
-    print("Generating Nuclei Crops for: " + frame_img_location)
+    # for each frame in the dataset...
+    for frame in Frames_list:
+        frame_img_location = os.path.join(Dataset_location,frame)
+        print("Generating Nuclei Crops for: " + frame_img_location)
 
-    # Read the image and split by channel
-    data_array = cv2.imread(frame_img_location, 1)
-    if data_array is None:
-        print("Not a readable image, skipping: " + frame_img_location)
-        continue
-    b, g, r = cv2.split(data_array)
+        # Read the image and split by channel
+        data_array = cv2.imread(frame_img_location, 1)
+        if data_array is None:
+            print("Not a readable image, skipping: " + frame_img_location)
+            continue
+        b, g, r = cv2.split(data_array)
 
-    '''
-    NOTE: 
+        '''
+        NOTE: 
     
-    "labeled" means that each nuclei is given a 
-    unique identifier [1-255] and background is 0
+        "labeled" means that each nuclei is given a 
+        unique identifier [1-255] and background is 0
     
-    '''
-############### Detect FOCI #########################
+        '''
+    ############### Detect FOCI #########################
 
-    # obtain the foci locations
-    foci_labeled, dehazed = detect_FOCI(g)
+        # obtain the foci locations
+        foci_labeled, dehazed = detect_FOCI(g)
 
-############### Detect Nuclei #########################
+    ############### Detect Nuclei #########################
 
-    # obtain the nuclei locations
-    labeled_cells,num = detect_NUCLEI(r)
+        # obtain the nuclei locations
+        labeled_cells,num = detect_NUCLEI(r)
 
     
 
-    # make an image with all GFP, nuclei labels, and foci labels,
-    detected_nuclei = labeled_cells.copy()
-    detected_nuclei[detected_nuclei>0]=255
+        # make an image with all GFP, nuclei labels, and foci labels,
+        detected_nuclei = labeled_cells.copy()
+        detected_nuclei[detected_nuclei>0]=255
     
-    # height, width, layers of an image
-    height, width = labeled_cells.shape
+        # height, width, layers of an image
+        height, width = labeled_cells.shape
 
-    all_labels = np.zeros((height, width, 3), dtype="uint8")  # matrix of zeros (black)
-    all_labels[:, :, 0] = foci_labeled
-    all_labels[:, :, 1] = dehazed
-    all_labels[:, :, 2] = detected_nuclei
+        all_labels = np.zeros((height, width, 3), dtype="uint8")  # matrix of zeros (black)
+        all_labels[:, :, 0] = foci_labeled
+        all_labels[:, :, 1] = dehazed
+        all_labels[:, :, 2] = detected_nuclei
 
-    # iterate through each nuclei
-    for i in num:
+        # iterate through each nuclei
+        for i in num:
                 
-############### Mask Segmentation #########################
+    ############### Mask Segmentation #########################
         
-        # obtain a mask of the nuclei
-        mask = np.where(labeled_cells == i, 255, 0)
+            # obtain a mask of the nuclei
+            mask = np.where(labeled_cells == i, 255, 0)
     
-        '''
-        crop the individual cell
-        given a mask and the OG image, 
-        overlay mask onto the OG image 
-        and return the cropped segmented object
-        '''
+            '''
+            crop the individual cell
+            given a mask and the OG image, 
+            overlay mask onto the OG image 
+            and return the cropped segmented object
+            '''
        
-        # convert into unsigned int
-        mask = np.uint8(mask)
+            # convert into unsigned int
+            mask = np.uint8(mask)
 
-        # overlay mask with the original image
-        single_nuclei = cv2.bitwise_and(r, r, mask=mask)
+            # overlay mask with the original image
+            single_nuclei = cv2.bitwise_and(r, r, mask=mask)
 
-        # obtain contours of the nuclei
-        contours, hierarchy = cv2.findContours(single_nuclei, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
+            # obtain contours of the nuclei
+            contours, hierarchy = cv2.findContours(single_nuclei, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
         
-        if not len(contours) == 0:
-            # obtain max contour area
-            cnt = max(contours, key=cv2.contourArea)
+            if not len(contours) == 0:
+                # obtain max contour area
+                cnt = max(contours, key=cv2.contourArea)
 
-            # the watershed can leave slivers without an area, which are no nuclei
-            if cv2.contourArea(cnt) == 0:
-                continue
+                # the watershed can leave slivers without an area, which are no nuclei
+                if cv2.contourArea(cnt) == 0:
+                    continue
 
-            # calc bounding box
-            x, y, w, h = cv2.boundingRect(cnt)
+                # calc bounding box
+                x, y, w, h = cv2.boundingRect(cnt)
 
-            # Crop the 3 layer channels
-            single_nuclei_foci = cv2.bitwise_and(all_labels[:, :, 0], all_labels[:, :, 0], mask=mask)
-            single_nuclei_green_channel = cv2.bitwise_and(all_labels[:, :, 1], all_labels[:, :, 1], mask=mask)
+                # Crop the 3 layer channels
+                single_nuclei_foci = cv2.bitwise_and(all_labels[:, :, 0], all_labels[:, :, 0], mask=mask)
+                single_nuclei_green_channel = cv2.bitwise_and(all_labels[:, :, 1], all_labels[:, :, 1], mask=mask)
 
-            segmented = np.zeros((height, width, 3), dtype="uint8")  # matrix of zeros (black)
+                segmented = np.zeros((height, width, 3), dtype="uint8")  # matrix of zeros (black)
 
-            # make overlay into 3 channels (bgr)
-            segmented[:, :, 0] = single_nuclei_foci
-            segmented[:, :, 1] = single_nuclei_green_channel
-            segmented[:, :, 2] = single_nuclei
+                # make overlay into 3 channels (bgr)
+                segmented[:, :, 0] = single_nuclei_foci
+                segmented[:, :, 1] = single_nuclei_green_channel
+                segmented[:, :, 2] = single_nuclei
 
-            # crop the image based on bounding box
-            crop_img = segmented[y - 1:y + h + 1, x - 1:x + w + 1]
-            mask = mask[y - 1:y + h + 1, x - 1:x + w + 1]
-            crop_img = cv2.bitwise_and(crop_img, crop_img, mask=mask)
+                # crop the image based on bounding box
+                crop_img = segmented[y - 1:y + h + 1, x - 1:x + w + 1]
+                mask = mask[y - 1:y + h + 1, x - 1:x + w + 1]
+                crop_img = cv2.bitwise_and(crop_img, crop_img, mask=mask)
 
-            # Increment nuclei count            
-            nuclei_count = nuclei_count+1
+                # Increment nuclei count            
+                nuclei_count = nuclei_count+1
             
             
             
-############### Normalize Nuclei #########################
+    ############### Normalize Nuclei #########################
            
-            # Get just the red channel         
-            single_nuclei = crop_img[:,:,2]
+                # Get just the red channel         
+                single_nuclei = crop_img[:,:,2]
     
-            # Obtain Axis Features         
-            x, y, minor, major, maj_angle, min_angle, ecc = get_axis(cnt)
+                # Obtain Axis Features         
+                x, y, minor, major, maj_angle, min_angle, ecc = get_axis(cnt)
             
-            # Rotate the nuclei             
-            rot_single_nuclei = rotate_bound(single_nuclei, -maj_angle)
+                # Rotate the nuclei             
+                rot_single_nuclei = rotate_bound(single_nuclei, -maj_angle)
             
-            # Pad inamge to 200x200            
-            rot_single_nuclei = padImage(rot_single_nuclei, 150, 150)
+                # Pad inamge to 200x200            
+                rot_single_nuclei = padImage(rot_single_nuclei, 150, 150)
 
-            # Write nuclei to file             
-            crop_loc = "./Crops/" + str(nuclei_count) + ".tif"
-            cv2.imwrite(crop_loc, rot_single_nuclei)
+                # Write nuclei to file             
+                crop_loc = "./Crops/" + str(nuclei_count) + ".tif"
+                cv2.imwrite(crop_loc, rot_single_nuclei)
             
-            # Upscale image       
-            rot_single_nuclei = bilinear_upscale(rot_single_nuclei,rate=2)
-            cv2.imwrite(crop_loc, rot_single_nuclei)
+                # Upscale image       
+                rot_single_nuclei = bilinear_upscale(rot_single_nuclei,rate=2)
+                cv2.imwrite(crop_loc, rot_single_nuclei)
 
-            ############### Feature Extraction #########################
+                ############### Feature Extraction #########################
 
-            print("Obtaining Features for nuclei " + str(nuclei_count))
+                print("Obtaining Features for nuclei " + str(nuclei_count))
 
-            classification = Classify_Image(crop_img)
-            asp = fd_aspect_ratio(cnt)
-            ext = fd_extent(cnt)
-            sold = fd_solidity(cnt)
-            diam = fd_Equi_diameter(cnt)
-            roundness_feature = fd_roundness(cnt)
-            zern = fd_Zern(rot_single_nuclei, int(math.floor(diam/2)))
-            har = fd_haralick(rot_single_nuclei)
-            hu = fd_hu_moments(rot_single_nuclei)
-            linear_hist = fd_linearbinarypattern(rot_single_nuclei)
-            fd = fd_HOG(rot_single_nuclei)
-            des = fd_SIFT(rot_single_nuclei)
-            log = fd_LoG(rot_single_nuclei)
-            Gabor = fd_GaborWavelet(rot_single_nuclei)
+                classification = Classify_Image(crop_img)
+                asp = fd_aspect_ratio(cnt)
+                ext = fd_extent(cnt)
+                sold = fd_solidity(cnt)
+                diam = fd_Equi_diameter(cnt)
+                roundness_feature = fd_roundness(cnt)
+                zern = fd_Zern(rot_single_nuclei, int(math.floor(diam/2)))
+                har = fd_haralick(rot_single_nuclei)
+                hu = fd_hu_moments(rot_single_nuclei)
+                linear_hist = fd_linearbinarypattern(rot_single_nuclei)
+                fd = fd_HOG(rot_single_nuclei)
+                des = fd_SIFT(rot_single_nuclei)
+                log = fd_LoG(rot_single_nuclei)
+                Gabor = fd_GaborWavelet(rot_single_nuclei)
             
-############### Write to file #########################
+    ############### Write to file #########################
 
 
-            classdict[crop_loc] = {}
+                classdict[crop_loc] = {}
             
-            # 1D descriptors           
-            classdict[crop_loc]["Original Frame"] = frame_img_location
-            classdict[crop_loc]["Cropped Frame"] = crop_loc
-            classdict[crop_loc]["True Classification"] = classification
-            classdict[crop_loc]["Centroid_x"] = x
-            classdict[crop_loc]["Centroid_y"] = y
-            classdict[crop_loc]["Major Axis"] = major
-            classdict[crop_loc]["Minor Axis"] = minor
-            classdict[crop_loc]["Eccentricity"] = ecc
-            classdict[crop_loc]["Aspect Ratio"] = asp
-            classdict[crop_loc]["Solidity"] = sold
-            classdict[crop_loc]["Equivalent Diameter"] = diam
-            classdict[crop_loc]["Roundness"] = roundness_feature
-            classdict[crop_loc]["Extent"] = ext
+                # 1D descriptors           
+                classdict[crop_loc]["Original Frame"] = frame_img_location
+                classdict[crop_loc]["Cropped Frame"] = crop_loc
+                classdict[crop_loc]["True Classification"] = classification
+                classdict[crop_loc]["Centroid_x"] = x
+                classdict[crop_loc]["Centroid_y"] = y
+                classdict[crop_loc]["Major Axis"] = major
+                classdict[crop_loc]["Minor Axis"] = minor
+                classdict[crop_loc]["Eccentricity"] = ecc
+                classdict[crop_loc]["Aspect Ratio"] = asp
+                classdict[crop_loc]["Solidity"] = sold
+                classdict[crop_loc]["Equivalent Diameter"] = diam
+                classdict[crop_loc]["Roundness"] = roundness_feature
+                classdict[crop_loc]["Extent"] = ext
             
-            # 2D descriptors             
+                # 2D descriptors             
             
-            # classdict[crop_loc]["Zernlike Moments"] = zern
-            StoreNDArray(classdict[crop_loc], "Zernlike Moments", zern)
+                # classdict[crop_loc]["Zernlike Moments"] = zern
+                StoreNDArray(classdict[crop_loc], "Zernlike Moments", zern)
  
-            # classdict[crop_loc]["Haralick Texture"] = har
-            # StoreNDArray(classdict[crop_loc], "Haralick Texture", har)
-            StoreHaralickFeature(classdict[crop_loc],har)
+                # classdict[crop_loc]["Haralick Texture"] = har
+                # StoreNDArray(classdict[crop_loc], "Haralick Texture", har)
+                StoreHaralickFeature(classdict[crop_loc],har)
 
-            # classdict[crop_loc]["Hu Moments"] = hu
-            StoreNDArray(classdict[crop_loc], "Hu Moments", hu)
+                # classdict[crop_loc]["Hu Moments"] = hu
+                StoreNDArray(classdict[crop_loc], "Hu Moments", hu)
             
-            # classdict[crop_loc]["Linear Binary Patterns"] = linear_hist
-            StoreNDArray(classdict[crop_loc], "Linear Binary Patterns", linear_hist)
+                # classdict[crop_loc]["Linear Binary Patterns"] = linear_hist
+                StoreNDArray(classdict[crop_loc], "Linear Binary Patterns", linear_hist)
 
-            # classdict[crop_loc]["HOG"] = fd
-            # print(fd.shape)
-            # StoreNDArray(classdict[crop_loc], "HOG", fd)
-            HOG_loc = "./HOG/" + str(nuclei_count)+".tif"
-            cv2.imwrite(HOG_loc, fd)
-            classdict[crop_loc]["HOG"] = HOG_loc
+                # classdict[crop_loc]["HOG"] = fd
+                # print(fd.shape)
+                # StoreNDArray(classdict[crop_loc], "HOG", fd)
+                HOG_loc = "./HOG/" + str(nuclei_count)+".tif"
+                cv2.imwrite(HOG_loc, fd)
+                classdict[crop_loc]["HOG"] = HOG_loc
 
-            # classdict[crop_loc]["SIFT"] = des
-            StoreNDArray(classdict[crop_loc], "SIFT", des)
-            SIFT_loc = "./SIFT/" + str(nuclei_count)+".npy"
-            if des is not None:
-                np.save(SIFT_loc, des)
-            # classdict[crop_loc]["SIFT"] = SIFT_loc
+                # classdict[crop_loc]["SIFT"] = des
+                StoreNDArray(classdict[crop_loc], "SIFT", des)
+                SIFT_loc = "./SIFT/" + str(nuclei_count)+".npy"
+                if des is not None:
+                    np.save(SIFT_loc, des)
+                # classdict[crop_loc]["SIFT"] = SIFT_loc
 
-            # classdict[crop_loc]["Laplace of Gaussian"] = log
-            # StoreNDArray(classdict[crop_loc], "Laplace of Gaussian", log)
-            LOG_loc = "./LOG/" + str(nuclei_count) + ".tif"
-            cv2.imwrite(LOG_loc, log)
-            classdict[crop_loc]["Laplace of Gaussian"] = LOG_loc
+                # classdict[crop_loc]["Laplace of Gaussian"] = log
+                # StoreNDArray(classdict[crop_loc], "Laplace of Gaussian", log)
+                LOG_loc = "./LOG/" + str(nuclei_count) + ".tif"
+                cv2.imwrite(LOG_loc, log)
+                classdict[crop_loc]["Laplace of Gaussian"] = LOG_loc
 
-            Gabor_loc = "./Gabor/" + str(nuclei_count) + ".tif"
-            cv2.imwrite(Gabor_loc,Gabor)
-            classdict[crop_loc]["Gabor Wavelet"] = Gabor_loc
-            # classdict[crop_loc]["Gabor Wavelet"] = Gabor
-            # StoreNDArray(classdict[crop_loc], "Gabor Wavelet", Gabor)
+                Gabor_loc = "./Gabor/" + str(nuclei_count) + ".tif"
+                cv2.imwrite(Gabor_loc,Gabor)
+                classdict[crop_loc]["Gabor Wavelet"] = Gabor_loc
+                # classdict[crop_loc]["Gabor Wavelet"] = Gabor
+                # StoreNDArray(classdict[crop_loc], "Gabor Wavelet", Gabor)
             
         
-print("Writing to file...")        
-dataframe = pd.DataFrame.from_dict(classdict).T
-dataframe.to_csv('dataset_report_notebook.csv', index=False)
-print("Done!")
+    print("Writing to file...")        
+    dataframe = pd.DataFrame.from_dict(classdict).T
+    dataframe.to_csv('dataset_report_notebook.csv', index=False)
+    print("Done!")
 
 
 # In[ ]:
