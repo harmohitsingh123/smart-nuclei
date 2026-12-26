@@ -30,7 +30,6 @@ from skimage.feature import hog
 from PIL import Image
 from sklearn.cluster import KMeans
 from skimage.segmentation import clear_border
-from skimage.feature import peak_local_max
 from skimage.segmentation import watershed
 import mahotas
 from skimage import exposure
@@ -40,50 +39,90 @@ from skimage import exposure
 # In[ ]:
 
 
-# Adjust the gamma of a given image
-def adjust_gamma(image, gamma=1.0):
-    # build a lookup table mapping the pixel values [0, 255] to
-    # their adjusted gamma values
-    invGamma = 1.0 / gamma
-    table = np.array([((i / 255.0) ** invGamma) * 255
-        for i in np.arange(0, 256)]).astype("uint8")
-    # apply gamma correction using the lookup table
-    return cv2.LUT(image, table)
+# How far a nucleus has to rise above the background, in gray levels (0-255)
+MIN_SIGNAL = 8
+# The smallest nucleus, in pixels. Dividing cells are down to about 80.
+MIN_AREA = 100
+# Two nuclei are split where the brightness (or the width) between them drops
+# below this share of the lower one
+SPLIT_DIP = 0.85
+
+
+# Brightness of the image without the nuclei
+def find_background(r):
+    small = cv2.resize(r, None, fx=1/8, fy=1/8, interpolation=cv2.INTER_AREA)
+    small = cv2.medianBlur(small, 31)
+    return cv2.resize(small, (r.shape[1], r.shape[0])).astype(np.float32)
+
+
+# Split a mask into one region for every peak of the given height map
+def split_peaks(height, mask):
+    relief = np.log(np.maximum(height, 1)).astype(np.float64)
+    relief[~mask] = 0
+    # peaks that do not stand out enough are leveled with their neighbour
+    leveled = morphology.reconstruction(relief + np.log(SPLIT_DIP), relief)
+    peaks = morphology.local_maxima(leveled) & mask
+    markers = ndi.label(peaks, structure=np.ones((3, 3)))[0]
+    return watershed(-relief, markers, mask=mask)
+
+
+# Outline the nucleus in a region, at half of its own brightness
+def outline_nucleus(signal, region):
+    if region.sum() < MIN_AREA:
+        return None
+    brightness = np.median(np.sort(signal[region])[-MIN_AREA:])
+    mask = region & (signal > max(MIN_SIGNAL, brightness / 2))
+    parts, count = ndi.label(ndi.binary_fill_holes(mask))
+    if count == 0:
+        return None
+    # keep only the largest part
+    mask = parts == np.argmax(np.bincount(parts.ravel())[1:]) + 1
+    return mask if mask.sum() >= MIN_AREA else None
 
 
 # Given the nuclei image channel, find nuclei
+#
+# One threshold for the whole image misses the dim nuclei, and includes the glow
+# around the bright ones. So every nucleus gets a threshold of its own.
 def detect_NUCLEI(r):
-    
-    # Gamma correction   
-    r = adjust_gamma(r, gamma=1.5)
 
-    # Otsu's thresholding
-    ret2, th2 = cv2.threshold(r, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    signal = cv2.GaussianBlur(r.astype(np.float32), (0, 0), 1) - find_background(r)
+    smooth = cv2.GaussianBlur(np.maximum(signal, 0), (0, 0), 2.5)
+    unassigned = morphology.remove_small_objects(signal > MIN_SIGNAL, MIN_AREA)
 
-    # These contours are then filled using mathematical morphology.
-    fill_masks = ndi.binary_fill_holes(th2)
+    labels = np.zeros(r.shape, dtype=np.int32)
+    count = 0
+    glow = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))
 
-    # Small spurious objects are easily removed by setting a minimum size for valid objects.
-    cleaned_image = morphology.remove_small_objects(fill_masks, 150)
-    
-    # Perform Distance Transform     
-    D = ndi.distance_transform_edt(cleaned_image)
-    peaks = peak_local_max(D, min_distance=20, labels=cleaned_image)
-    localMax = np.zeros(D.shape, dtype=bool)
-    localMax[tuple(peaks.T)] = True
-    
-    # perform a connected component analysis on the local peaks,
-    # using 8-connectivity, then appy the Watershed algorithm
-    markers = ndi.label(localMax, structure=np.ones((3, 3)))[0]
-    labels = watershed(-D, markers, mask=cleaned_image)
-    print("[INFO] {} unique segments found".format(len(np.unique(labels)) - 1))
+    # The second round finds dim nuclei that were hidden next to a bright one
+    for second_round in (False, True):
+        if second_round:
+            found = cv2.dilate((labels > 0).astype(np.uint8), glow) > 0
+            unassigned = (unassigned & ~found).astype(np.uint8)
+            unassigned = cv2.morphologyEx(unassigned, cv2.MORPH_OPEN, glow) > 0
 
-    # Un comment to bypass watershed
-    # labels, num = ndi.label(cleaned_image, structure=np.ones((3, 3)))
+        # separate the nuclei by their brightness
+        regions = split_peaks(smooth, unassigned)
+        for i, box in enumerate(ndi.find_objects(regions), 1):
+            if box is None:
+                continue
+            nucleus = outline_nucleus(signal[box], regions[box] == i)
+            if nucleus is None:
+                continue
+
+            # separate touching nuclei of the same brightness by their shape
+            padded = np.pad(nucleus, 1)
+            parts = split_peaks(ndi.distance_transform_edt(padded), padded)[1:-1, 1:-1]
+            for part in range(1, parts.max() + 1):
+                if (parts == part).sum() >= MIN_AREA:
+                    count += 1
+                    labels[box][parts == part] = count
+
+    print("[INFO] {} unique segments found".format(count))
 
     # remove edge nuclei
     labels_image = clear_border(labels)
-    
+
     # recount labels
     number_regions = np.delete(np.unique(labels_image), 0)
 
