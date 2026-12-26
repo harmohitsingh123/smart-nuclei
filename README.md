@@ -195,6 +195,43 @@ Every score is printed next to the accuracy of always guessing the larger class.
 
 ---
 
+## 🌲 Finding Damaged Nuclei
+
+`Damage_Forest.py` is the best model in this project. It predicts damage from the red channel alone, and needs no GPU, no TensorFlow and no overlay images.
+
+**1. Train it** on a folder of images, for example the unpacked `Manning_Simple/`:
+
+```bash
+python Dataset_Generator/Damage_Forest.py train Manning_Simple
+```
+
+It tests itself on positions it has not seen, prints the scores and saves the forest as `damage_forest.joblib`.
+
+**2. Predict new images.** They only need the red channel (`..._TxRED.tif`):
+
+```bash
+python Dataset_Generator/Damage_Forest.py predict path/to/images
+```
+
+`damage_predictions.csv` then lists every nucleus with its image, its position, a damage score from 0 to 1, and `Damaged` or `Healthy`.
+
+An image is either a pair of files named `..._TxRED.tif` and `..._FITC.tif`, or a single file with the nuclei in red and the foci in green. Images of the same well and `XY` position stay together in training or in testing. Files with other names count as one position each, so use only one image per position for those.
+
+**How good is it?** Trained on 280 images from 70 positions of `Manning_Simple` and tested on 78 images from 26 other positions (1518 nuclei, 80 of them damaged):
+
+| | Result |
+| --- | --- |
+| AUC (0.5 = guessing, 1 = perfect) | 0.755 |
+| Nuclei called `Damaged` | 91 |
+| Of those, really damaged | 27 (guessing would give about 5) |
+| Damaged nuclei it missed | 53 of 80 |
+
+So use the score to choose which nuclei to look at first, not as a final answer. Always answering `Healthy` still has a higher accuracy (94.7% against 92.3%), because damaged nuclei are rare.
+
+It needs many images. Trained on only 26 images with 16 damaged nuclei, it did not find any of them.
+
+---
+
 ## 🧪 Running the Scripts Instead
 
 `Dataset_Generator/` holds the same pipeline as separate scripts. Run them in this order, from the folder that contains `Dataset/`:

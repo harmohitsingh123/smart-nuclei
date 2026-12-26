@@ -84,3 +84,7 @@ fabric.properties
 .idea/
 
 __pycache__/
+
+# Output of Damage_Forest.py
+*.joblib
+damage_predictions.csv
