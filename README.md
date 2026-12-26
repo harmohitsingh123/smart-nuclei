@@ -147,6 +147,8 @@ pip install -r requirements.txt
 pip install --no-build-isolation pymrmr
 ```
 
+Without TensorFlow the notebook skips the ResNet and runs the ensemble without its scores. Without `pymrmr` it skips the feature reduction. Everything else still runs.
+
 `Segmentation_Analysis/Meanshift.py` also needs [pymeanshift](https://github.com/fjean/pymeanshift), which has to be installed from its own repository. Nothing else uses it.
 
 ---
@@ -188,6 +190,7 @@ The ResNet part trains 40 networks (4 image types × 10 folds), so it is slow wi
 * CNN scores per image type → `resnet_test_0.csv` to `resnet_test_3.csv`
 * Features, labels and final predictions → `dataset_ensable_predclasses.csv`
 * Image grids → `Damaged.png`, `Undamaged.png`
+* Trained Damage Forest → `damage_forest.joblib`
 
 A nucleus is labeled `Damaged` if it contains at least one green spot (focus) that is clearly brighter than its surroundings. An even green haze does not count. The limit is `FOCI_CONTRAST`.
 

@@ -79,10 +79,9 @@ color_df = dataset.copy(deep=True)
 color_df.insert(0, 'Color Classification', color_labels)
 
 color_df = np.array(color_df,dtype=float)
-# Initialise the Scaler
+# Initialise the Scaler. The first column is the class, so it is not scaled.
 scaler = MinMaxScaler()
-scaler.fit(color_df)
-color_df = scaler.transform(color_df)
+color_df[:,1:] = scaler.fit_transform(color_df[:,1:])
 
 
 
@@ -116,12 +115,12 @@ scatter = ax.scatter(X_test[:,0]
            , c=y_test
            , alpha= 0.3
            , s=25
+           , vmin=-0.5, vmax=3.5  # the same colors, also when a class is missing
            ,cmap= matplotlib.colors.ListedColormap(colors))
-
-# todo make legends
 
 bounds = np.linspace(0,3,4)
 cb = plt.colorbar(scatter, spacing='proportional',ticks=bounds)
+cb.set_ticklabels(targets)
 # cb.set_label('Custom cbar')
 
 # ax.legend(targets[0])

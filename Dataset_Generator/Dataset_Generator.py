@@ -768,6 +768,8 @@ if __name__ == "__main__":
                 # StoreNDArray(classdict[crop_loc], "Gabor Wavelet", Gabor)
             
         
+    if not classdict:
+        raise SystemExit("No nuclei found. First copy overlay images into the Dataset folder, see README.md")
     print("Writing to file...")        
     dataframe = pd.DataFrame.from_dict(classdict).T
     dataframe.to_csv('dataset_report_notebook.csv', index=False)

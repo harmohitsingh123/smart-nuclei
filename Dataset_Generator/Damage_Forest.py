@@ -116,6 +116,8 @@ def measure_texture(signal, mask):
     inside = depth > 2.5
     if inside.sum() < 20:
         inside = depth > 1
+    if not inside.any():
+        inside = mask
 
     values = relative[inside]
     measured = {"Brightness": brightness, "Total Signal": float(signal[mask].sum()),
@@ -213,7 +215,8 @@ def measure_image(image):
     name, red_file, green_file = image
     red = cv2.imread(red_file)
     green = cv2.imread(green_file) if green_file else None
-    if red is None:
+    # without its green channel, a damaged nucleus would count as healthy
+    if red is None or (green_file and green is None):
         return None
     rows = measure_nuclei(red[..., 2], green[..., 1] if green is not None else None)
     return [dict(row, Image=name, Position=find_position(name)) for row in rows]
