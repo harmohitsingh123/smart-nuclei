@@ -150,45 +150,23 @@ def dehaze(g):
 
 # Adaptive median filter of an image
 def adaptive_median_filter(img,sMax):
-    newimg = img.copy()
-    height, width = img.shape[:2]
-    filterSize = 3
-    borderSize = sMax // 2
-    imgMax = img[(0, 0)]
-    mid = (filterSize * filterSize) // 2
-    for i in range(width):
-        for j in range(height):
-            if (imgMax < img[j,i]):
-                imgMax = img[j,i]
+    result = img.copy()
+    # pixels close to the edge of the image are left as they are
+    border = sMax // 2
+    undecided = np.zeros(img.shape, dtype=bool)
+    undecided[border:img.shape[0] - border, border:img.shape[1] - border] = True
 
-    for i in range(borderSize, width - borderSize):
-        for j in range(borderSize, height - borderSize):
-            members = [imgMax] * (sMax * sMax)
-            filterSize = 3
-            zxy = img[j,i]
-            result = zxy
-            while (filterSize <= sMax):
-                borderS = filterSize // 2
-                for k in range(filterSize):
-                    for t in range(filterSize):
-                        members[k * filterSize + t] = img[j + t - borderS,i + k - borderS]
-                        # print(members[k*filterSize+t])
-                members.sort()
-                med = (filterSize * filterSize) // 2
-                zmin = members[0]
-                zmax = members[(filterSize - 1) * (filterSize + 1)]
-                zmed = members[med]
-                if (zmed < zmax and zmed > zmin):
-                    if (zxy > zmin and zxy < zmax):
-                        result = zxy
-                    else:
-                        result = zmed
-                    break
-                else:
-                    filterSize += 2
-
-            newimg[j,i] = result
-    return newimg
+    # use a larger window wherever the median is still an extreme value
+    for size in range(3, sMax + 1, 2):
+        zmin = ndi.minimum_filter(img, size)
+        zmax = ndi.maximum_filter(img, size)
+        zmed = ndi.median_filter(img, size)
+        decided = undecided & (zmin < zmed) & (zmed < zmax)
+        # only replace pixels that are an extreme value themselves
+        noise = decided & ((img <= zmin) | (img >= zmax))
+        result[noise] = zmed[noise]
+        undecided &= ~decided
+    return result
 
 # produce a top_hat transform from a cell
 def top_hat_transform(img,kernel_size):
@@ -437,48 +415,27 @@ def fd_GaborWavelet(img):
 
 # Calculate LBP descriptors
 def fd_linearbinarypattern(img):
-    height, width = img.shape
-    img_lbp = np.zeros((height, width, 3), np.uint8)
-    for i in range(0, height):
-        for j in range(0, width):
-            img_lbp[i, j] = lbp_calculated_pixel(img, i, j)
-    hist_lbp = cv2.calcHist([img_lbp], [0], None, [256], [0, 256])
-    hist_lbp = [int(i) for i in hist_lbp.flatten()]
-    return hist_lbp   
-
-def lbp_calculated_pixel(img, x, y):
     '''
+    Every neighbour that is at least as bright as the pixel adds its number:
+
      64 | 128 |   1
     ----------------
      32 |   0 |   2
     ----------------
      16 |   8 |   4
     '''
-    center = img[x][y]
-    val_ar = []
-    val_ar.append(get_pixel(img, center, x - 1, y + 1))  # top_right
-    val_ar.append(get_pixel(img, center, x, y + 1))  # right
-    val_ar.append(get_pixel(img, center, x + 1, y + 1))  # bottom_right
-    val_ar.append(get_pixel(img, center, x + 1, y))  # bottom
-    val_ar.append(get_pixel(img, center, x + 1, y - 1))  # bottom_left
-    val_ar.append(get_pixel(img, center, x, y - 1))  # left
-    val_ar.append(get_pixel(img, center, x - 1, y - 1))  # top_left
-    val_ar.append(get_pixel(img, center, x - 1, y))  # top
-
-    power_val = [1, 2, 4, 8, 16, 32, 64, 128]
-    val = 0
-    for i in range(len(val_ar)):
-        val += val_ar[i] * power_val[i]
-    return val
-
-def get_pixel(img, center, x, y):
-    new_value = 0
-    try:
-        if img[x][y] >= center:
-            new_value = 1
-    except:
-        pass
-    return new_value
+    neighbours = {(-1, 1): 1, (0, 1): 2, (1, 1): 4, (1, 0): 8,
+                  (1, -1): 16, (0, -1): 32, (-1, -1): 64, (-1, 0): 128}
+    img_lbp = np.zeros(img.shape, dtype=np.uint8)
+    for (down, right), value in neighbours.items():
+        brighter = np.roll(img, (-down, -right), axis=(0, 1)) >= img
+        # there is no neighbour below the last row or right of the last column
+        if down == 1:
+            brighter[-1, :] = False
+        if right == 1:
+            brighter[:, -1] = False
+        img_lbp[brighter] += value
+    return np.bincount(img_lbp.ravel(), minlength=256).tolist()
 
 
 # Laplacian of Gaussian of an image
